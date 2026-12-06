@@ -1,0 +1,139 @@
+==============================================================================
+Тестирование сервиса рекомендаций
+время запуска: 2026-12-06 17:54:50
+==============================================================================
+
+==============================================================================
+Ожидание готовности сервиса
+==============================================================================
+адрес сервиса: http://127.0.0.1:8000
+сервис отвечает: {'status': 'ok', 'users_with_offline_recs': 1342566, 'tracks_with_similar': 100000, 'users_with_online_history': 0}
+
+==============================================================================
+Сценарий 1. Пользователь без персональных рекомендаций (user_id=47)
+==============================================================================
+офлайн-рекомендаций: 0
+    (пусто)
+  [OK ] персональных рекомендаций для пользователя нет
+онлайн-рекомендаций: 0 (история пуста)
+  [OK ] онлайн-рекомендаций тоже нет
+итоговая выдача: стратегия popular_fallback, треков 10
+     1.     53404  Smells Like Teen Spirit                Nirvana                 [popular]
+     2.  33311009  Believer                               Imagine Dragons         [popular]
+     3.    178529  Numb                                   Linkin Park             [popular]
+     4.  35505245  I Got Love                             Miyagi & Эндшпиль       [popular]
+     5.  24692821  Way Down We Go                         KALEO                   [popular]
+     6.    795836  Shape Of My Heart                      Sting                   [popular]
+     7.   6705392  Seven Nation Army                      The White Stripes       [popular]
+     8.  32947997  Shape of You                           Ed Sheeran              [popular]
+     9.     37384  Zombie                                 The Cranberries         [popular]
+    10.  45499814  Life                                   Zivert                  [popular]
+  [OK ] сервис вернул рекомендации, а не ошибку — получено 10 из 10
+  [OK ] использован фоллбэк на топ популярных — стратегия: popular_fallback
+  [OK ] все треки помечены источником popular
+  [OK ] выдача совпадает с топом популярных
+
+==============================================================================
+Сценарий 2. Персональные рекомендации без онлайн-истории (user_id=507460)
+==============================================================================
+онлайн-история: 0 треков
+  [OK ] онлайн-история пуста
+офлайн-рекомендаций: 10
+     1.  83063895  Птичка                                 HammAli & Navai         [offline]
+     2.  75642961  Венера-Юпитер                          Ваня Дмитриенко         [offline]
+     3.  78426489  Rampampam                              Minelli                 [offline]
+     4.  65851540  Юность                                 Dabro                   [offline]
+     5.  70619465  Если тебе будет грустно                Rauf & Faik             [offline]
+     6.  69459326  неболей                                Zivert                  [offline]
+     7.  62208587  ЯТЛ                                    Zivert                  [offline]
+     8.  56920241  Credo                                  Zivert                  [offline]
+     9.  57921154  Комета                                 JONY                    [offline]
+    10.  62352387  Девочка, танцуй                        Artik & Asti            [offline]
+  [OK ] персональные рекомендации найдены — 10 треков
+итоговая выдача: стратегия offline_only, треков 10
+     1.  83063895  Птичка                                 HammAli & Navai         [offline]
+     2.  75642961  Венера-Юпитер                          Ваня Дмитриенко         [offline]
+     3.  78426489  Rampampam                              Minelli                 [offline]
+     4.  65851540  Юность                                 Dabro                   [offline]
+     5.  70619465  Если тебе будет грустно                Rauf & Faik             [offline]
+     6.  69459326  неболей                                Zivert                  [offline]
+     7.  62208587  ЯТЛ                                    Zivert                  [offline]
+     8.  56920241  Credo                                  Zivert                  [offline]
+     9.  57921154  Комета                                 JONY                    [offline]
+    10.  62352387  Девочка, танцуй                        Artik & Asti            [offline]
+  [OK ] выдача персональная, без онлайн-части — стратегия: offline_only
+  [OK ] в выдаче нет треков из онлайн-части
+  [OK ] итоговая выдача совпадает с офлайн-рекомендациями
+
+==============================================================================
+Сценарий 3. Персональные рекомендации и онлайн-история (user_id=1000)
+==============================================================================
+до прослушиваний: стратегия offline_only
+     1.  64343872  The Awesome Piano                      Peter Bence             [offline]
+     2.  62730777  No Time To Die                         Billie Eilish           [offline]
+     3.  54234210  Birds                                  Imagine Dragons         [offline]
+     4.  54155716  Paint It Black                         Hidden Citizens         [offline]
+     5.  56988164  Seven Nation Army                      SKÁLD                   [offline]
+     6.  45499814  Life                                   Zivert                  [offline]
+     7.  32947997  Shape of You                           Ed Sheeran              [offline]
+     8.  60992512  Warriors                               League of Legends       [offline]
+     9.  43249523  Hell Froze Over                        Kodaline                [offline]
+    10.  33311009  Believer                               Imagine Dragons         [offline]
+
+регистрируем прослушивания:
+    трек 53404 -> история 1 треков; похожие начинаются с «Zombie» (The Cranberries)
+  [OK ] для трека 53404 есть похожие (i2i)
+    трек 178529 -> история 2 треков; похожие начинаются с «Bring Me To Life» (Evanescence)
+  [OK ] для трека 178529 есть похожие (i2i)
+    трек 37384 -> история 3 треков; похожие начинаются с «Californication» (Red Hot Chili Peppers)
+  [OK ] для трека 37384 есть похожие (i2i)
+
+онлайн-история: 3 треков (последнее прослушивание первым)
+     1.     37384  Zombie                                 The Cranberries       
+     2.    178529  Numb                                   Linkin Park           
+     3.     53404  Smells Like Teen Spirit                Nirvana               
+  [OK ] онлайн-история учтена сервисом
+
+онлайн-рекомендаций: 10
+     1.    148345  Californication                        Red Hot Chili Peppers   [online]
+     2.     48951  It's My Life                           Bon Jovi                [online]
+     3.      7786  My Favourite Game                      The Cardigans           [online]
+     4.     34608  Behind Blue Eyes                       Limp Bizkit             [online]
+     5.    328683  Bring Me To Life                       Evanescence             [online]
+     6.     52100  Don't Speak                            No Doubt                [online]
+     7.   2758009  The Show Must Go On                    Queen                   [online]
+     8.   6705392  Seven Nation Army                      The White Stripes       [online]
+     9.    178495  In the End                             Linkin Park             [online]
+    10.  14701552  How You Remind Me                      Nickelback              [online]
+  [OK ] онлайн-рекомендации появились
+
+итоговая выдача: стратегия blended, треков 10
+     1.    148345  Californication                        Red Hot Chili Peppers   [online]
+     2.  64343872  The Awesome Piano                      Peter Bence             [offline]
+     3.     48951  It's My Life                           Bon Jovi                [online]
+     4.  62730777  No Time To Die                         Billie Eilish           [offline]
+     5.      7786  My Favourite Game                      The Cardigans           [online]
+     6.  54234210  Birds                                  Imagine Dragons         [offline]
+     7.     34608  Behind Blue Eyes                       Limp Bizkit             [online]
+     8.  54155716  Paint It Black                         Hidden Citizens         [offline]
+     9.    328683  Bring Me To Life                       Evanescence             [online]
+    10.  56988164  Seven Nation Army                      SKÁLD                   [offline]
+источники по позициям: ['online', 'offline', 'online', 'offline', 'online', 'offline', 'online', 'offline', 'online', 'offline']
+  [OK ] выдача смешанная — стратегия: blended
+  [OK ] первая позиция — онлайн-рекомендация
+  [OK ] вторая позиция — офлайн-рекомендация
+  [OK ] обе части весомо представлены в выдаче — онлайн 5, офлайн 5
+  [OK ] прослушанные треки исключены из выдачи
+  [OK ] дубликатов в выдаче нет
+  [OK ] выдача изменилась после прослушиваний
+
+==============================================================================
+Статистика сервиса
+==============================================================================
+{'requests': 4, 'popular_fallback': 1, 'items_popular': 10, 'offline_only': 2, 'items_offline': 25, 'events_received': 3, 'blended': 1, 'items_online': 5}
+
+==============================================================================
+Итог
+==============================================================================
+проверок выполнено: 23, успешно: 23, провалено: 0
+РЕЗУЛЬТАТ: все проверки пройдены

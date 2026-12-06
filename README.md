@@ -1,83 +1,236 @@
-# Подготовка ВМ для работы со спринтом
+# Рекомендательная система Яндекс Музыки
 
-## Склонируйте репозиторий
+Прототип системы персональных музыкальных рекомендаций: ~1,4 млн пользователей,
+1 млн треков, 222,6 млн прослушиваний.
 
-Склонируйте на свою ВМ начальный репоизиторий:
+* **Часть 1 — офлайн-рекомендации:** [`recommendations.ipynb`](recommendations.ipynb) —
+  подготовка данных, EDA, расчёт четырёх типов рекомендаций и оценка качества.
+* **Часть 2 — сервис рекомендаций:** [`recommendations_service.py`](recommendations_service.py) —
+  FastAPI-микросервис, смешивающий онлайн- и офлайн-рекомендации;
+  тесты — [`test_service.py`](test_service.py), их вывод — [`test_service.log`](test_service.log).
 
-```
-git clone git@github.com:practicum-mle/mle-recsys-start.git
-```
-
-## Поставьте Python-пакеты
-
-Для работы со спринтом используются Python-пакеты, которые могли не встретиться в предыдущих спринтах, и поэтому вероятно отсутствующие в системе. Данные пакеты следует поставить. Для чего рекомендуется создать новое окружения, и, используя файл `requirements.txt` из директории репозитория, установить их.
-
-Создать новое виртуальное окружение (за пределами директории репозитория) можно командой:
+## Структура
 
 ```
-python3 -m venv env_recsys_start
+recommendations.ipynb      ноутбук части 1 (выполнен, с выводом)
+recommendations_service.py сервис рекомендаций (FastAPI)
+test_service.py            тестирование сервиса: три сценария
+test_service.log            вывод тестирования
+requirements-lock.txt      версии пакетов, на которых проект проверен
+.env.example               шаблон настроек персонального S3-бакета
+data/raw/                  исходные файлы (скачиваются, в git не хранятся)
+storage/                   локальное зеркало S3-бакета
+  recsys/data/             items.parquet, events.parquet
+  recsys/recommendations/  top_popular.parquet, personal_als.parquet,
+                           similar.parquet, recommendations.parquet
 ```
 
-Это виртуальное окружение будем называть виртуальным окружением спринта.
+## Окружение
 
-После его инициализации следующей командой
-
-```
-. env_recsys_start/bin/activate
-```
-
-установите в него необходимые Python-пакеты следующей командой
-
-```
-pip install -r requirements.txt
+```bash
+python -m venv env_recsys_start            # за пределами каталога репозитория
+. env_recsys_start/bin/activate            # Windows: env_recsys_start\Scripts\activate
+pip install -r requirements-lock.txt
+python -m ipykernel install --user --name env_recsys_start
 ```
 
-### Скачайте файлы с данными
+`requirements.txt` — файл из стартового репозитория спринта.
+`requirements-lock.txt` — версии, на которых проект фактически проверен
+(Python 3.11, `implicit 0.7.3`, `pandas 3.1`, `catboost 1.2.10`, `fastapi 0.165`).
 
-Для начала работы понадобится два файла с данными:
-- [books.parquet](https://storage.yandexcloud.net/mle-data/goodsread/books.parquet)
-- [interactions.parquet](https://storage.yandexcloud.net/mle-data/goodsread/interactions.parquet)
+## Данные
 
-Позже, вам понадобятся ещё файлы:
-
-- [candidates/inference/als_recommendations.parquet](https://storage.yandexcloud.net/mle-data/candidates/inference/als_recommendations.parquet)
-- [candidates/inference/content_recommendations.parquet](https://storage.yandexcloud.net/mle-data/candidates/inference/content_recommendations.parquet)
-- [candidates/training/als_recommendations.parquet](https://storage.yandexcloud.net/mle-data/candidates/training/als_recommendations.parquet)
-- [candidates/training/content_recommendations.parquet](https://storage.yandexcloud.net/mle-data/candidates/training/content_recommendations.parquet)
-- [top_recs.parquet](https://storage.yandexcloud.net/mle-data/top_recs.parquet)
- 
-Скачайте их в директорию локального репозитория. Для удобства вы можете воспользоваться командой wget:
-
-```
-wget https://storage.yandexcloud.net/mle-data/goodsread/books.parquet
-
-wget https://storage.yandexcloud.net/mle-data/goodsread/interactions.parquet
+```bash
+mkdir -p data/raw
+wget https://storage.yandexcloud.net/mle-data/ym/tracks.parquet        -P data/raw
+wget https://storage.yandexcloud.net/mle-data/ym/catalog_names.parquet -P data/raw
+wget https://storage.yandexcloud.net/mle-data/ym/interactions.parquet  -P data/raw   # 1,2 ГБ
 ```
 
-и
+## Хранилище артефактов
 
+По условию проекта артефакты складываются в персональный S3-бакет по путям
+`recsys/data/` и `recsys/recommendations/`. И ноутбук, и сервис обращаются к хранилищу
+только через функции сохранения/чтения, которые работают в двух режимах:
+
+* **S3** — если в `.env` заданы `S3_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`
+  (см. `.env.example`): ноутбук пишет в бакет и в локальное зеркало, сервис при отсутствии
+  локального файла скачивает его из бакета;
+* **локальный** — иначе всё складывается в каталог `storage/` с теми же ключами.
+
+Переключение режима не требует правок кода.
+
+---
+
+# Часть 1. Офлайн-рекомендации
+
+## Запуск
+
+```bash
+jupyter lab                    # ядро env_recsys_start, выполнить ноутбук сверху вниз
+# или без интерфейса:
+jupyter nbconvert --to notebook --execute --inplace \
+  --ExecutePreprocessor.timeout=7200 recommendations.ipynb
 ```
-mkdir -p candidates/inference
-wget https://storage.yandexcloud.net/mle-data/candidates/inference/als_recommendations.parquet -P candidates/inference
-wget https://storage.yandexcloud.net/mle-data/candidates/inference/content_recommendations.parquet -P candidates/inference
 
-mkdir -p candidates/training
-wget https://storage.yandexcloud.net/mle-data/candidates/training/als_recommendations.parquet -P candidates/training
-wget https://storage.yandexcloud.net/mle-data/candidates/training/content_recommendations.parquet -P candidates/training
+Полный прогон на 16 ядрах занимает ~29 минут при пиковом потреблении памяти ~9 ГБ.
 
-wget https://storage.yandexcloud.net/mle-data/top_recs.parquet
+## Что считает пайплайн
+
+| артефакт | как считается |
+|---|---|
+| `top_popular.parquet` | топ-100 треков по числу прослушиваний в train |
+| `personal_als.parquet` | ALS (implicit, 50 факторов), топ-20 на пользователя |
+| `similar.parquet` | i2i по косинусной близости ALS-эмбеддингов, 10 похожих треков |
+| `recommendations.parquet` | кандидаты ALS + топ популярного, переранжированные CatBoost по 11 признакам, топ-10 |
+
+## Результаты
+
+Качество на тестовом периоде (с 16.12.2022), 752 870 пользователей:
+
+| рекомендации | recall@10 | precision@10 | coverage | novelty@10 |
+|---|---|---|---|---|
+| топ популярных | 0,00268 | 0,00273 | 0,00001 | 3,92 |
+| персональные ALS | 0,01802 | 0,01208 | 0,01246 | 5,50 |
+| **итоговые (ALS + CatBoost)** | **0,03738** | **0,03086** | **0,01730** | **5,90** |
+
+Ранжирующая модель: ROC-AUC 0,811 против 0,581 у исходного порядка ALS.
+Итоговая выдача лучше неперсональной в 14 раз по recall@10 и при этом покрывает
+1,7% каталога вместо 0,001%.
+
+Размеры артефактов: `items.parquet` 50 МБ (1 млн строк), `events.parquet` 966 МБ (222,6 млн),
+`personal_als.parquet` 148 МБ (26,9 млн), `recommendations.parquet` 77 МБ (13,4 млн),
+`similar.parquet` 7 МБ (1 млн), `top_popular.parquet` 100 строк.
+
+---
+
+# Часть 2. Сервис рекомендаций
+
+## Запуск сервиса
+
+Перед запуском должны быть посчитаны артефакты части 1 (каталог `storage/` или ключи S3 в `.env`).
+
+```bash
+uvicorn recommendations_service:app --host 0.0.0.0 --port 8000
 ```
 
+На старте сервис загружает в память `recommendations.parquet`, `similar.parquet`,
+`top_popular.parquet` и названия треков из `items.parquet` (~10 секунд, ~450 МБ RAM)
+и пишет лог в `service.log`. Готовность проверяется запросом `GET /health`.
+Документация API — на `http://localhost:8000/docs`.
 
-## Откройте шаблон ноутбука
+Параметры задаются переменными окружения: `RECS_K` (длина выдачи по умолчанию, 10),
+`N_LAST_EVENTS` (сколько последних прослушиваний учитывать, 5),
+`SIMILAR_PER_EVENT` (сколько похожих треков брать на каждое прослушивание, 10),
+`EVENTS_PER_USER` (глубина онлайн-истории, 50), `LOCAL_STORE` (каталог зеркала, `storage`).
 
-Запустите Jupyter Lab
+## API
 
+| метод | эндпоинт | назначение |
+|---|---|---|
+| GET | `/health` | статус и размеры загруженных артефактов |
+| GET | `/recommendations?user_id=&k=` | **итоговая выдача: смесь онлайн- и офлайн-рекомендаций** |
+| GET | `/recommendations_offline?user_id=&k=` | только офлайн-часть (персональные рекомендации) |
+| GET | `/recommendations_online?user_id=&k=` | только онлайн-часть (по последним прослушиваниям) |
+| POST | `/put_event` | зарегистрировать прослушивание: `{"user_id": 1000, "track_id": 53404}` |
+| GET | `/get_events?user_id=&k=` | онлайн-история пользователя |
+| GET | `/similar?track_id=&k=` | похожие треки (i2i) |
+| GET | `/top_popular?k=` | топ популярных треков |
+| GET | `/stats` | счётчики: сколько раз и какой стратегией отдавались рекомендации |
+
+Пример:
+
+```bash
+curl "http://localhost:8000/recommendations?user_id=507460&k=10"
+curl -X POST "http://localhost:8000/put_event" \
+     -H "Content-Type: application/json" \
+     -d '{"user_id": 1000, "track_id": 53404}'
 ```
-jupyter lab --ip=0.0.0.0 --no-browser
+
+В ответе для каждого трека возвращается `track_id`, название, исполнитель и `source` —
+из какой части рекомендация пришла (`online`, `offline` или `popular`), а также
+`strategy` — какая стратегия сработала для пользователя.
+
+## Стратегия смешивания онлайн- и офлайн-рекомендаций
+
+**Офлайн-часть** — персональные рекомендации, посчитанные заранее: кандидаты ALS,
+переранжированные CatBoost (`recommendations.parquet`, топ-10 на пользователя).
+Они отражают долгосрочные предпочтения, но не знают, что человек слушает прямо сейчас.
+
+**Онлайн-часть** строится в момент запроса по онлайн-истории:
+
+1. берутся последние `N_LAST_EVENTS` (по умолчанию 5) прослушанных треков;
+2. для каждого из них из `similar.parquet` берутся `SIMILAR_PER_EVENT` (10) похожих треков;
+3. кандидаты объединяются; вес кандидата — его косинусная близость, умноженная на `1/(i+1)`,
+   где `i` — позиция прослушивания в истории, то есть **свежее прослушивание влияет сильнее**;
+   если трек похож сразу на несколько прослушанных, берётся максимальный вес;
+4. кандидаты сортируются по весу.
+
+**Смешивание — чередование по позициям:** чётные позиции выдачи (1-я, 3-я, 5-я …) отдаются
+онлайн-части, нечётные (2-я, 4-я, 6-я …) — офлайн-части. Онлайн идёт первым, потому что
+реакция на текущую сессию важнее: пользователь только что включил конкретную музыку и ждёт
+продолжения в том же духе. Офлайн-часть при этом не вытесняется полностью и продолжает
+удерживать выдачу в рамках долгосрочных предпочтений.
+
+Дубликаты отбрасываются: если трек уже попал в выдачу, из того же источника берётся
+следующий кандидат, поэтому чередование не ломается. Если один из источников закончился,
+оставшиеся позиции добираются из другого.
+
+**Стратегия выбирается по данным о пользователе** (возвращается в поле `strategy`):
+
+| ситуация | стратегия | что отдаётся |
+|---|---|---|
+| есть и персональные рекомендации, и онлайн-история | `blended` | чередование онлайн- и офлайн-части |
+| есть персональные рекомендации, истории нет | `offline_only` | только персональные рекомендации |
+| истории нет и персональных рекомендаций нет | `popular_fallback` | топ популярных треков |
+| есть история, но персональных рекомендаций нет (новый пользователь, который начал слушать) | `online_only` | только похожие на прослушанное |
+
+Если кандидатов не хватило на `k` позиций, остаток добирается из топа популярного —
+сервис никогда не отвечает пустым списком.
+
+## Как учитывается история пользователя
+
+* **Долгосрочная история** учтена на этапе расчёта офлайн-рекомендаций: ALS строит
+  персональную выдачу по истории прослушиваний, а уже прослушанные треки исключаются
+  из кандидатов (`filter_already_liked_items`), поэтому в выдаче нет того, что человек уже слышал.
+* **Текущая сессия** учитывается сервисом в момент запроса: онлайн-рекомендации строятся
+  по последним прослушанным трекам, а сами эти треки исключаются из итоговой выдачи
+  (и из онлайн-, и из офлайн-части) — повторно советовать только что включённое не нужно.
+* Онлайн-история хранится в памяти процесса (`EventStore`, до `EVENTS_PER_USER` треков
+  на пользователя, последнее прослушивание первым). Для прототипа этого достаточно;
+  в продакшене на это место ставится Redis или аналогичное внешнее хранилище.
+
+## Тестирование сервиса
+
+`test_service.py` проверяет три типа пользователей. Сервис должен быть запущен заранее
+(в отдельном терминале), затем:
+
+```bash
+# Linux/macOS
+python test_service.py | tee test_service.log
+
+# Windows PowerShell
+python test_service.py | Tee-Object -FilePath test_service.log
+
+# любая ОС: только в файл
+python test_service.py > test_service.log 2>&1
 ```
 
-Откройте в нём файл `preprocessing.ipynb`. Это ноутбук, в котором предлагается провести предварительную подготовку данных.
+Скрипт сам ждёт готовности сервиса (до 3 минут, опрашивая `/health`), печатает выдачу
+по каждому сценарию с названиями треков и завершается кодом 0, если все проверки пройдены,
+и кодом 1, если есть провалившиеся. Адрес сервиса и пользователей можно переопределить
+переменными окружения `SERVICE_URL`, `USER_COLD`, `USER_OFFLINE`, `USER_ONLINE`, `ONLINE_TRACKS`.
 
-После выполнения подготовки данных, их сохранения, дальнейшую работу предлагается вести в ноутбуке `main_offline.ipynb`.
+Сценарии и пользователи (подобраны по посчитанным артефактам):
 
+| сценарий | пользователь | ожидаемое поведение |
+|---|---|---|
+| 1. без персональных рекомендаций | `47` — есть в событиях, но слушал только в тестовом периоде, истории в train нет | `popular_fallback`: выдача совпадает с топом популярных |
+| 2. персональные рекомендации, онлайн-истории нет | `507460` — 51 трек в истории, 10 персональных рекомендаций | `offline_only`: выдача совпадает с `/recommendations_offline` |
+| 3. персональные рекомендации и онлайн-история | `1000` — 10 персональных рекомендаций, в ходе теста ему регистрируются 3 прослушивания | `blended`: онлайн и офлайн чередуются, прослушанные треки исключены |
+
+Текущий результат — [`test_service.log`](test_service.log): **23 проверки, все пройдены**.
+Наглядный фрагмент третьего сценария: после прослушивания «Smells Like Teen Spirit» (Nirvana),
+«Numb» (Linkin Park) и «Zombie» (The Cranberries) онлайн-часть предлагает
+«Californication», «It's My Life», «Bring Me To Life», а офлайн-часть продолжает отдавать
+персональные рекомендации этого пользователя — и они идут через позицию.

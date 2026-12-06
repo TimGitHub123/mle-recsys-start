@@ -166,3 +166,13 @@ cython_debug/
 *.par
 *.parquet
 *.pickle
+
+# данные и артефакты
+data/
+storage/
+.env
+_smoke.ipynb
+catboost_info/
+
+# лог тестирования сервиса нужен в репозитории
+!test_service.log
