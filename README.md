@@ -9,6 +9,13 @@
   FastAPI-микросервис, смешивающий онлайн- и офлайн-рекомендации;
   тесты — [`test_service.py`](test_service.py), их вывод — [`test_service.log`](test_service.log).
 
+## Клонирование репозитория
+
+```bash
+git clone https://github.com/TimGitHub123/mle-recsys-start
+cd mle-recsys-start
+```
+
 ## Структура
 
 ```
